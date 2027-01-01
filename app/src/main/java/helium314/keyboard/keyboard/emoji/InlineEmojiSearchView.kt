@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package helium314.keyboard.keyboard.emoji
+
+import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+import helium314.keyboard.keyboard.internal.keyboard_parser.getEmojiDefaultVersion
+import helium314.keyboard.keyboard.internal.keyboard_parser.loadEmojiDefaultVersionsAndPopupSpecs
+import helium314.keyboard.latin.R
+import helium314.keyboard.latin.common.ColorType
+import helium314.keyboard.latin.common.splitOnWhitespace
+import helium314.keyboard.latin.settings.Settings
+
+/** A single suggestion-height strip. It never requests an input connection or focus. */
+internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
+    private val colors = Settings.getValues().mColors
+    private val pill = LinearLayout(context)
+    private val label = TextView(context)
+    private val close = TextView(context)
+    private val results = LinearLayout(context)
+    private val scroll = HorizontalScrollView(context)
+    private var dictionary: helium314.keyboard.latin.SingleDictionaryFacilitator? = null
+    var onStart: () -> Unit = {}
+    var onClose: () -> Unit = {}
+    var onSelect: (String) -> Unit = {}
+    var query = ""
+        private set
+    var matches: List<String> = emptyList()
+        private set
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        pill.orientation = HORIZONTAL
+        pill.gravity = Gravity.CENTER_VERTICAL
+        pill.setPadding(dp(12), 0, dp(8), 0)
+        pill.background = GradientDrawable().apply {
+            cornerRadius = dp(12).toFloat()
+            setColor(colors.get(ColorType.EMOJI_SEARCH_BACKGROUND))
+        }
+        label.setTextColor(colors.get(ColorType.EMOJI_SEARCH_TEXT))
+        label.textSize = 16f
+        label.gravity = Gravity.CENTER_VERTICAL
+        label.isSingleLine = true
+        label.ellipsize = TextUtils.TruncateAt.START
+        context.getDrawable(R.drawable.sym_keyboard_search_rounded)?.mutate()?.let {
+            it.setTint(colors.get(ColorType.EMOJI_SEARCH_TEXT))
+            it.setBounds(0, 0, dp(19), dp(19))
+            label.setCompoundDrawablesRelative(it, null, null, null)
+            label.compoundDrawablePadding = dp(8)
+        }
+        pill.addView(label, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        close.text = "×"
+        close.textSize = 24f
+        close.gravity = Gravity.CENTER
+        close.setTextColor(colors.get(ColorType.EMOJI_SEARCH_TEXT))
+        close.contentDescription = context.getString(android.R.string.cancel)
+        pill.addView(close, LayoutParams(dp(28), LayoutParams.MATCH_PARENT))
+        close.setOnClickListener { onClose() }
+        label.setOnClickListener { onStart() }
+        pill.setOnClickListener { onStart() }
+        addView(pill, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        scroll.isHorizontalScrollBarEnabled = false
+        scroll.addView(results)
+        results.gravity = Gravity.CENTER_VERTICAL
+        addView(scroll, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        render(false)
+    }
+
+    fun start() {
+        query = ""
+        matches = emptyList()
+        loadEmojiDefaultVersionsAndPopupSpecs(context)
+        dictionary = EmojiSearchActivity.createEmojiDictFacilitatorForCurrentSettings(context)
+        render(true)
+    }
+
+    fun stop() {
+        dictionary?.closeDictionaries()
+        dictionary = null
+        query = ""
+        matches = emptyList()
+        render(false)
+    }
+
+    fun append(text: String) {
+        query += text
+        search()
+    }
+
+    fun delete() {
+        if (query.isNotEmpty()) {
+            query = query.substring(0, query.offsetByCodePoints(query.length, -1))
+            search()
+        }
+    }
+
+    private fun search() {
+        val offline = OfflineEmojiSearch.search(context, query)
+        val localized = dictionary?.takeIf { query.isNotBlank() }?.getSuggestions(query.splitOnWhitespace())
+            ?.filter { it.isEmoji }?.map { it.word }.orEmpty()
+        matches = (localized + offline).map { getEmojiDefaultVersion(it) }.distinct()
+            .filterNot { SupportedEmojis.isUnsupported(it) }
+        render(true)
+    }
+
+    private fun render(active: Boolean) {
+        label.text = query.ifEmpty { context.getString(R.string.emoji_search_title) }
+        close.visibility = if (active) View.VISIBLE else View.GONE
+        scroll.visibility = if (active && query.isNotEmpty()) View.VISIBLE else View.GONE
+        results.removeAllViews()
+        // Keep the query and results in the original suggestion strip, without adding a row.
+        matches.forEach { emoji ->
+            val view = TextView(context).apply {
+                text = emoji
+                textSize = 25f
+                gravity = Gravity.CENTER
+                contentDescription = OfflineEmojiSearch.description(context, emoji) ?: emoji
+                setOnClickListener { onSelect(emoji) }
+            }
+            results.addView(view, LayoutParams(dp(44), LayoutParams.MATCH_PARENT))
+        }
+        scroll.scrollTo(0, 0)
+    }
+}
