@@ -11,3 +11,7 @@
 - [x] Display the app as HeliBoard and ship 16 KiB-aligned native libraries. The bundled glide decoder is available on arm64.
 - [ ] Visually verify transition fluidity on a device, including that the key rows and footer stay anchored and that tapping ABC or × returns to the intended view.
 - [ ] Compare text/palette height, bottom-row spacing, search-field shape, and the borderless palette controls against `~/aa.txt` and `~/keyboard/layout/` after further layout changes.
+
+## Offline dictation
+
+- [ ] Verify live microphone levels, draft text, spinner animation, and final insertion after a pause or second tap with WhisperIME on an arm64 Android device.

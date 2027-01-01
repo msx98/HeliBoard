@@ -417,6 +417,12 @@ class KeyboardSwitcher private constructor() {
             button.contentDescription = button.context.getString(description)
     }
 
+    fun setVoiceDraft(text: String?) {
+        val draft = inputView?.mainKeyboardFrame?.voiceDraft ?: return
+        draft.setTextColor(Settings.getValues().mColors.get(ColorType.KEY_TEXT))
+        draft.text = text
+    }
+
     private fun updateFooterVoice(settings: SettingsValues) {
         val button = inputView?.mainKeyboardFrame?.footerVoice ?: return
         button.isEnabled = settings.mShowsVoiceInputKey

@@ -98,10 +98,17 @@
             android:scaleType="fitCenter"
             android:src="@drawable/sym_keyboard_language_switch_lxx" />
 
-        <Space
+        <TextView
+            android:id="@+id/voice_draft"
             android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:ellipsize="start"
+            android:gravity="center_vertical"
+            android:maxLines="1"
+            android:paddingBottom="12dp"
+            android:textDirection="firstStrong"
+            android:textSize="15sp" />
 
         <helium314.keyboard.keyboard.VoiceMeterButton
             android:id="@+id/footer_voice"

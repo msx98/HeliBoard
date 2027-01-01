@@ -20,6 +20,7 @@ import helium314.keyboard.keyboard.KeyboardSwitcher
 /** Use the device's speech service when a separate voice IME is not enabled. */
 class PersonalVoiceInput(private val ime: LatinIME) {
     private var recognizer: SpeechRecognizer? = null
+    private var processing = false
     companion object { private const val TAG = "PersonalVoiceInput" }
 
     private fun findWhisperService(): ComponentName? {
@@ -43,8 +44,10 @@ class PersonalVoiceInput(private val ime: LatinIME) {
     fun toggle() {
         recognizer?.let {
             // Second tap finishes the utterance early.
-            indicator(false, true)
-            it.stopListening()
+            if (!processing) {
+                showProcessing()
+                it.stopListening()
+            }
             return
         }
         val whisperService = findWhisperService()
@@ -87,18 +90,21 @@ class PersonalVoiceInput(private val ime: LatinIME) {
             var speechStarted = false
             speech.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
-                    if (recognizer === speech) indicator(true)
+                    if (recognizer === speech && !processing) indicator(true)
                 }
                 override fun onBeginningOfSpeech() { speechStarted = true }
                 override fun onRmsChanged(rmsdB: Float) {
-                    if (recognizer === speech) {
-                        if (rmsdB <= -19f && component != null) indicator(false, true)
-                        else indicator(true, level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
+                    if (recognizer === speech && !processing && rmsdB.isFinite()) {
+                        indicator(true, level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f))
                     }
                 }
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() { if (recognizer === speech) indicator(false, true) }
-                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEndOfSpeech() { if (recognizer === speech) showProcessing() }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    if (recognizer !== speech || !isCurrentEditor(connection)) return
+                    val draft = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (!draft.isNullOrBlank()) KeyboardSwitcher.getInstance().setVoiceDraft(draft)
+                }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
                 override fun onError(error: Int) {
                     if (recognizer !== speech) return
@@ -120,6 +126,8 @@ class PersonalVoiceInput(private val ime: LatinIME) {
                         ime.onTextInput(text)
                     } else if (text.isNullOrBlank()) {
                         showRecognitionError(SpeechRecognizer.ERROR_NO_MATCH, mode, language)
+                    } else {
+                        Log.i(TAG, "Recognition result discarded after editor changed: mode=$mode locale=$language")
                     }
                 }
             })
@@ -133,6 +141,7 @@ class PersonalVoiceInput(private val ime: LatinIME) {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, recognitionLanguage)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                if (component != null) putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 if (onDevice || component != null) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             })
         } catch (e: Exception) {
@@ -176,11 +185,18 @@ class PersonalVoiceInput(private val ime: LatinIME) {
     }
 
     fun close() {
+        processing = false
         indicator(false)
+        KeyboardSwitcher.getInstance().setVoiceDraft(null)
         val previous = recognizer ?: return
         recognizer = null
         previous.cancel()
         previous.destroy()
+    }
+
+    private fun showProcessing() {
+        processing = true
+        indicator(false, true)
     }
 
     private fun toast(id: Int) = Toast.makeText(ime, id, Toast.LENGTH_SHORT).show()
