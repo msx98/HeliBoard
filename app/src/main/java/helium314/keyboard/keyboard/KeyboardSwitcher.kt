@@ -93,6 +93,16 @@ class KeyboardSwitcher private constructor() {
     var isInlineEmojiSearchActive = false
         private set
 
+    private fun InputViewBinding.updateEmojiSearchStripHeight() {
+        val rowHeight = stripContainer.resources.getDimensionPixelSize(R.dimen.config_suggestions_strip_height)
+        val height = rowHeight * if (isInlineEmojiSearchActive) 2 else 1
+        val params = stripContainer.layoutParams
+        if (params.height != height) {
+            params.height = height
+            stripContainer.layoutParams = params
+        }
+    }
+
     private fun InputViewBinding.showEmojiSearchStrip() {
         val strip = emojiSearchStrip ?: InlineEmojiSearchView(themeContext).also { view ->
             emojiSearchStrip = view
@@ -102,6 +112,7 @@ class KeyboardSwitcher private constructor() {
             view.onClose = { closeInlineEmojiSearch() }
             view.onSelect = { selectInlineEmoji(it) }
         }
+        updateEmojiSearchStripHeight()
         stripContainer.isVisible = true
         suggestionStripView.isGone = true
         emojiTabStrip.isGone = true
@@ -124,6 +135,7 @@ class KeyboardSwitcher private constructor() {
         if (!isInlineEmojiSearchActive) return
         isInlineEmojiSearchActive = false
         emojiSearchStrip?.stop()
+        inputView?.updateEmojiSearchStripHeight()
     }
 
     fun cancelInlineEmojiSearch() {
