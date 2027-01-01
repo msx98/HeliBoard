@@ -27,9 +27,10 @@ class SingleDictionaryFacilitator(private val dict: Dictionary) : DictionaryFaci
      * where a non-match is considered an absolute zero.
      * Other suggestion fields of combined matches are taken from the highest-score one.
      */
-    fun getSuggestions(words: List<String>): SuggestionResults {
+    @JvmOverloads
+    fun getSuggestions(words: List<String>, keyboard: Keyboard = KeyboardSwitcher.getInstance().keyboard!!): SuggestionResults {
         val suggestionResults = SuggestionResults(SuggestedWords.MAX_SUGGESTIONS, NgramContext.EMPTY_PREV_WORDS_INFO, false)
-        words.flatMap { word -> getSuggestions(word).distinctBy { it.word } } // Filter out duplicate results per word
+        words.flatMap { word -> getSuggestions(word, keyboard).distinctBy { it.word } } // Filter out duplicate results per word
             .groupBy { it.word }
             .forEach { (_, results) ->
                 val info = results.maxBy { it.score }
@@ -40,11 +41,12 @@ class SingleDictionaryFacilitator(private val dict: Dictionary) : DictionaryFaci
     }
 
     // this will not work from spell checker if used together with a different keyboard app
-    fun getSuggestions(word: String): SuggestionResults {
+    @JvmOverloads
+    fun getSuggestions(word: String, keyboard: Keyboard = KeyboardSwitcher.getInstance().keyboard!!): SuggestionResults {
         val suggestionResults = getSuggestionResults(
             ComposedData.createForWord(word),
             NgramContext.getEmptyPrevWordsContext(0),
-            KeyboardSwitcher.getInstance().keyboard!!, // looks like actual keyboard doesn't matter (composed data doesn't contain coordinates)
+            keyboard,
             SettingsValuesForSuggestion(false, false),
             Suggest.SESSION_ID_TYPING, InputStyle.TYPING
         )

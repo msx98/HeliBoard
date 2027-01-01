@@ -90,17 +90,19 @@ class KeyboardSwitcher private constructor() {
     }
     private var emojiPalettes: EmojiPalettesView? = null
     private var emojiSearchStrip: InlineEmojiSearchView? = null
+    var suggestionRowHeight = 0
+        private set
     var isInlineEmojiSearchActive = false
         private set
 
-    private fun InputViewBinding.updateEmojiSearchStripHeight() {
-        val rowHeight = stripContainer.resources.getDimensionPixelSize(R.dimen.config_suggestions_strip_height)
-        val height = rowHeight * if (isInlineEmojiSearchActive) 2 else 1
+    private fun InputViewBinding.updateStripHeight() {
+        val height = suggestionRowHeight * if (isInlineEmojiSearchActive) 2 else 1
         val params = stripContainer.layoutParams
         if (params.height != height) {
             params.height = height
             stripContainer.layoutParams = params
         }
+        emojiSearchStrip?.setRowHeight(suggestionRowHeight)
     }
 
     private fun InputViewBinding.showEmojiSearchStrip() {
@@ -112,7 +114,7 @@ class KeyboardSwitcher private constructor() {
             view.onClose = { closeInlineEmojiSearch() }
             view.onSelect = { selectInlineEmoji(it) }
         }
-        updateEmojiSearchStripHeight()
+        updateStripHeight()
         stripContainer.isVisible = true
         suggestionStripView.isGone = true
         emojiTabStrip.isGone = true
@@ -129,7 +131,7 @@ class KeyboardSwitcher private constructor() {
         val fromPalette = isShowingEmojiPalettes
         isInlineEmojiSearchActive = true
         state.onResetKeyboardStateToAlphabet(0, null, force = true)
-        emojiSearchStrip?.start(fromPalette)
+        keyboard?.let { emojiSearchStrip?.start(fromPalette, it) }
         Log.d(TAG, "Inline emoji search layout is ready")
     }
 
@@ -137,7 +139,7 @@ class KeyboardSwitcher private constructor() {
         if (!isInlineEmojiSearchActive) return
         isInlineEmojiSearchActive = false
         emojiSearchStrip?.stop()
-        inputView?.updateEmojiSearchStripHeight()
+        inputView?.updateStripHeight()
     }
 
     fun cancelInlineEmojiSearch() {
@@ -175,7 +177,7 @@ class KeyboardSwitcher private constructor() {
             KeyCode.DELETE, KeyCode.DELETE_WORD -> emojiSearchStrip?.delete()
             KeyCode.EXIT_EMOJI_SEARCH -> cancelInlineEmojiSearch()
             KeyCode.EMOJI, KeyCode.EMOJI_SEARCH -> closeInlineEmojiSearch()
-            Constants.CODE_ENTER, KeyCode.SHIFT_ENTER -> emojiSearchStrip?.matches?.firstOrNull()?.let { selectInlineEmoji(it) }
+            Constants.CODE_ENTER, KeyCode.SHIFT_ENTER -> emojiSearchStrip?.firstMatch?.let { selectInlineEmoji(it) }
             KeyCode.SHIFT, KeyCode.CAPS_LOCK, KeyCode.SYMBOL, KeyCode.SYMBOL_ALPHA, KeyCode.ALPHA -> {
                 state.onEvent(Event.createSoftwareKeypressEvent(code, 0,
                     Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false), 0, null)
@@ -244,6 +246,7 @@ class KeyboardSwitcher private constructor() {
         updateKeyboardThemeAndContextThemeWrapper(displayContext, getKeyboardTheme(displayContext))
         val inputView = InputViewBinding.inflate(LayoutInflater.from(themeContext))
         this.inputView = inputView
+        suggestionRowHeight = themeContext.resources.getDimensionPixelSize(R.dimen.config_suggestions_strip_height)
         stopInlineEmojiSearch()
         emojiSearchStrip = null
         emojiPalettes = null
@@ -835,6 +838,10 @@ class KeyboardSwitcher private constructor() {
             val oldKeyboard = inputView.keyboardView.keyboard
             val newKeyboard = keyboardLayoutSet!!.getKeyboard(keyboardElement, isInlineEmojiSearchActive)
             inputView.keyboardView.setKeyboard(newKeyboard)
+            if (newKeyboard.mId.element.isAlphabet || oldKeyboard == null || !newKeyboard.mId.element.isAlphaOrSymbol) {
+                suggestionRowHeight = newKeyboard.mMostCommonKeyHeight.takeIf { it > 0 } ?: suggestionRowHeight
+                inputView.updateStripHeight()
+            }
             inputView.root.setKeyboardTopPadding(newKeyboard.mTopPadding)
             inputView.keyboardView.setKeyPreviewPopupEnabled(currentSettingsValues.mKeyPreviewPopupOn)
             inputView.keyboardView.updateShortcutKey(richImm.isShortcutImeReady)

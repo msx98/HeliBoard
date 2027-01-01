@@ -55,6 +55,7 @@ jobs:
             --v4-signing-enabled false --out dist/HeliBoard-personal.apk app/build/outputs/apk/debug/*-debug.apk
           unset ANDROID_RELEASE_PASSWORD
           "$apksigner" verify --verbose --print-certs dist/HeliBoard-personal.apk
+          "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 dist/HeliBoard-personal.apk
           (cd dist && sha256sum HeliBoard-personal.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:

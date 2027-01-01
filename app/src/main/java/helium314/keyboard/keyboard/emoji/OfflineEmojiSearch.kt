@@ -11,7 +11,11 @@ object OfflineEmojiSearch {
         val normalizedName = normalize(name)
         val tokens = searchable.split(' ')
     }
-    @Volatile private var entries: List<Entry>? = null
+    private class Index(val entries: List<Entry>) {
+        val descriptions = entries.asReversed().associate { it.emoji to it.name }
+    }
+
+    @Volatile private var cachedIndex: Index? = null
 
     private val aliases = mapOf(
         "😂" to "lol laugh laughing tears funny", "🤣" to "rofl lol laugh funny",
@@ -26,20 +30,23 @@ object OfflineEmojiSearch {
         "🇬🇧" to "uk britain england united kingdom", "🇮🇱" to "israel israeli"
     )
 
-    private fun normalize(text: String) = Normalizer.normalize(text.lowercase(Locale.ROOT), Normalizer.Form.NFKD)
-        .replace(Regex("\\p{M}+"), "").replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    private val combiningMarks = Regex("\\p{M}+")
+    private val wordSeparators = Regex("[^\\p{L}\\p{N}]+")
 
-    private fun index(context: Context): List<Entry> {
-        entries?.let { return it }
+    private fun normalize(text: String) = Normalizer.normalize(text.lowercase(Locale.ROOT), Normalizer.Form.NFKD)
+        .replace(combiningMarks, "").replace(wordSeparators, " ").trim()
+
+    private fun index(context: Context): Index {
+        cachedIndex?.let { return it }
         return synchronized(this) {
-            entries ?: context.assets.open("emoji/search.tsv").bufferedReader().useLines { lines ->
-                parse(lines)
-            }.also { entries = it }
+            cachedIndex ?: context.assets.open("emoji/search.tsv").bufferedReader().useLines { lines ->
+                Index(parse(lines))
+            }.also { cachedIndex = it }
         }
     }
 
     @JvmStatic fun description(context: Context, emoji: String): String? =
-        index(context).firstOrNull { it.emoji == emoji }?.name
+        index(context).descriptions[emoji]
 
     internal fun parse(lines: Sequence<String>): List<Entry> =
         lines.filterNot { it.startsWith("#") }.mapNotNull { line ->
@@ -47,7 +54,7 @@ object OfflineEmojiSearch {
             if (parts.size != 2) null else Entry(parts[0], parts[1], normalize(parts[1] + " " + aliases[parts[0]].orEmpty()))
         }.toList()
 
-    fun search(context: Context, query: String): List<String> = search(index(context), query)
+    fun search(context: Context, query: String): List<String> = search(index(context).entries, query)
 
     internal fun search(entries: List<Entry>, query: String): List<String> {
         val q = normalize(query)

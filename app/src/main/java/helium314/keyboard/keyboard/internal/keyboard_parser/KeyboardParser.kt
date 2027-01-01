@@ -133,6 +133,15 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
             params.baseKeys = baseKeys.flatMap { row -> row.map { it.toKeyParams(params) } }
 
         val allFunctionalKeys = LayoutParser.parseLayout(LayoutType.FUNCTIONAL, params, context)
+        if (params.mId.isInlineEmojiSearch) {
+            Log.d(TAG, "Removing layout-switch keys from the emoji search keyboard")
+            (baseKeys + allFunctionalKeys).forEach { row ->
+                row.removeAll { key ->
+                    key.label == KeyLabel.SYMBOL_ALPHA || key.label == KeyLabel.SYMBOL ||
+                        key.code == KeyCode.SYMBOL_ALPHA || key.code == KeyCode.SYMBOL || key.code == KeyCode.NUMPAD
+                }
+            }
+        }
         adjustBottomFunctionalRowAndBaseKeys(allFunctionalKeys, baseKeys)
 
         if (allFunctionalKeys.none { it.singleOrNull()?.isKeyPlaceholder() == true })

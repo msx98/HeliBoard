@@ -10,6 +10,6 @@ This is the personal Android fork of HeliBoard. The visual references are in `~/
 
 ## Build and edit
 
-- Build a local APK with `./gradlew :app:assembleDebugNoMinify` using JDK 17 or newer and the Android SDK components specified in `.github/workflows/build-debug-apk.yml`.
+- Run `make` to build and verify a local APK at `~/android-builds/HeliBoard.apk`. Override `APK_DEST` to publish elsewhere. The Makefile uses the shared `/mnt/local2/android-dev` toolchain when the related environment variables are unset.
 - Keep the emoji palette, search UI, and query keyboard in the existing IME window. Only an explicitly selected emoji should be sent to the editor from emoji search.
 - Pushing to GitHub triggers the APK build. On `main`, the workflow signs and publishes a commit-specific release.

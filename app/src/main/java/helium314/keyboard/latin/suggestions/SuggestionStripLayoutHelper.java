@@ -59,7 +59,6 @@ final class SuggestionStripLayoutHelper {
 
     public final int mPadding;
     public final int mDividerWidth;
-    public final int mSuggestionsStripHeight;
     private final int mSuggestionsCountInStrip;
     public final int mMoreSuggestionsRowHeight;
     private int mMaxMoreSuggestionsRow;
@@ -109,8 +108,6 @@ final class SuggestionStripLayoutHelper {
         mDividerWidth = dividerView.getMeasuredWidth();
 
         final Resources res = wordView.getResources();
-        mSuggestionsStripHeight = res.getDimensionPixelSize(
-                R.dimen.config_suggestions_strip_height);
 
         final TypedArray a = context.obtainStyledAttributes(attrs,
                 R.styleable.SuggestionStripView, defStyle, R.style.SuggestionStripView);
@@ -501,7 +498,7 @@ final class SuggestionStripLayoutHelper {
             wordView.setTextColor(mColorAutoCorrect);
             KeyboardTypeface.applyToTextView(wordView);
             stripView.addView(wordView);
-            setLayoutWeight(wordView, 1.0f, mSuggestionsStripHeight);
+            setLayoutWeight(wordView, 1.0f, ViewGroup.LayoutParams.MATCH_PARENT);
         }
         mMoreSuggestionsAvailable = (punctuationSuggestions.size() > countInStrip);
         return countInStrip;

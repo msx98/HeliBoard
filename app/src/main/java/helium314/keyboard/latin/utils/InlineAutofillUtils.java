@@ -40,6 +40,8 @@ import androidx.autofill.inline.v1.InlineSuggestionUi;
 import androidx.autofill.inline.v1.InlineSuggestionUi.Style;
 
 import java.util.ArrayList;
+
+import helium314.keyboard.keyboard.KeyboardSwitcher;
 import java.util.List;
 
 import helium314.keyboard.latin.R;
@@ -85,7 +87,8 @@ public class InlineAutofillUtils {
         stylesBuilder.addStyle(style);
         Bundle stylesBundle = stylesBuilder.build();
 
-        final int height = context.getResources().getDimensionPixelSize(R.dimen.config_suggestions_strip_height);
+        final int rowHeight = KeyboardSwitcher.getInstance().getSuggestionRowHeight();
+        final int height = rowHeight > 0 ? rowHeight : context.getResources().getDimensionPixelSize(R.dimen.config_suggestions_strip_height);
         final Size min = new Size(100, height);
         final Size max = new Size(740, height);
 

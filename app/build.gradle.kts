@@ -90,8 +90,9 @@ android {
 
     packaging {
         jniLibs {
-            // shrinks APK by 3 MB, zipped size unchanged
-            useLegacyPackaging = true
+            useLegacyPackaging = false
+            // The optional 32-bit glide prebuilt has 4 KiB ELF segments.
+            excludes.add("lib/armeabi-v7a/libjni_latinimegoogle.so")
             // Preserve the exact upstream-verified gesture decoder binary.
             keepDebugSymbols.add("**/libjni_latinimegoogle.so")
         }

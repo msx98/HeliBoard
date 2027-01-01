@@ -1,43 +1,60 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.keyboard.emoji
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.AnimationUtils
-import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
-import helium314.keyboard.keyboard.internal.keyboard_parser.getEmojiDefaultVersion
+import androidx.core.view.updateLayoutParams
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.keyboard.internal.keyboard_parser.getEmojiDefaultVersions
 import helium314.keyboard.keyboard.internal.keyboard_parser.loadEmojiDefaultVersionsAndPopupSpecs
 import helium314.keyboard.latin.R
+import helium314.keyboard.latin.RichInputMethodManager
 import helium314.keyboard.latin.SingleDictionaryFacilitator
 import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.common.splitOnWhitespace
+import helium314.keyboard.latin.dictionary.DictionaryFactory
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.Log
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Search bar above a suggestion-height, horizontally scrolling emoji result strip. */
 internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
     private val colors = Settings.getValues().mColors
-    private val rowHeight = resources.getDimensionPixelSize(R.dimen.config_suggestions_strip_height)
+    private var rowHeight = resources.getDimensionPixelSize(R.dimen.config_suggestions_strip_height)
     private val pill = LinearLayout(context)
     private val label = TextView(context)
     private val close = TextView(context)
-    private val results = LinearLayout(context)
-    private val scroll = HorizontalScrollView(context)
-    private var dictionary: Lazy<SingleDictionaryFacilitator?>? = null
+    private val resultAdapter = ResultAdapter()
+    private val scroll = RecyclerView(context)
+    private var searchJob: Job? = null
+    private var requests: Channel<SearchRequest>? = null
+    private var latestRequest: SearchRequest? = null
     var onStart: () -> Unit = {}
     var onClose: () -> Unit = {}
     var onSelect: (String) -> Unit = {}
-    var query = ""
-        private set
-    var matches: List<String> = emptyList()
-        private set
+    private var query = ""
+    private var matches: List<EmojiMatch> = emptyList()
+    val firstMatch get() = matches.firstOrNull()?.emoji
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
 
@@ -78,19 +95,50 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
         scroll.isHorizontalScrollBarEnabled = false
         scroll.clipToPadding = false
         scroll.setPadding(dp(4), 0, dp(4), 0)
-        results.orientation = HORIZONTAL
-        results.gravity = Gravity.CENTER_VERTICAL
-        scroll.addView(results, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        scroll.layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
+        scroll.adapter = resultAdapter
+        scroll.itemAnimator = null
         addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, rowHeight))
         render(false)
     }
 
-    fun start(fromPalette: Boolean) {
+    fun setRowHeight(height: Int) {
+        if (rowHeight == height) return
+        rowHeight = height
+        pill.updateLayoutParams<LayoutParams> { this.height = (rowHeight - dp(8)).coerceAtLeast(1) }
+        scroll.updateLayoutParams<LayoutParams> { this.height = rowHeight }
+    }
+
+    fun start(fromPalette: Boolean, keyboard: Keyboard) {
+        Log.d(TAG, "Starting the emoji search session")
         query = ""
-        matches = emptyList()
-        dictionary = lazy(LazyThreadSafetyMode.NONE) {
-            loadEmojiDefaultVersionsAndPopupSpecs(context)
-            EmojiSearchActivity.createEmojiDictFacilitatorForCurrentSettings(context)
+        val requests = Channel<SearchRequest>(Channel.CONFLATED)
+        this.requests = requests
+        val locale = RichInputMethodManager.getInstance().currentSubtype.locale
+        val secondaryLocales = Settings.getValues().mSecondaryLocales.toList()
+        loadEmojiDefaultVersionsAndPopupSpecs(context)
+        val defaultVersions = getEmojiDefaultVersions()
+        searchJob = CoroutineScope(searchDispatcher).launch {
+            val dictionary = lazy(LazyThreadSafetyMode.NONE) {
+                DictionaryFactory.createEmojiDictionaryCollection(context, locale, secondaryLocales)?.let(::SingleDictionaryFacilitator)
+            }
+            try {
+                for (request in requests) {
+                    if (request.query.isBlank()) continue
+                    val results = try {
+                        search(request.query, keyboard, dictionary, defaultVersions)
+                    } catch (e: IOException) {
+                        Log.e(TAG, "Could not read emoji search assets", e)
+                        emptyList()
+                    }
+                    withContext(Dispatchers.Main.immediate) {
+                        if (request === latestRequest) showMatches(results)
+                    }
+                }
+            } finally {
+                if (dictionary.isInitialized()) dictionary.value?.closeDictionaries()
+                Log.d(TAG, "Emoji search worker stopped")
+            }
         }
         render(true)
 
@@ -105,6 +153,7 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
                 scroll.animate().alpha(1f).setStartDelay(95).setDuration(125).setInterpolator(easing).start()
             }
         }
+        Log.d(TAG, "Emoji search session is ready for input")
     }
 
     fun stop() {
@@ -112,32 +161,53 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
         scroll.animate().cancel()
         pill.translationY = 0f
         scroll.alpha = 1f
-        dictionary?.takeIf { it.isInitialized() }?.value?.closeDictionaries()
-        dictionary = null
+        latestRequest = null
+        requests?.cancel()
+        requests = null
+        searchJob?.cancel()
+        searchJob = null
         query = ""
-        matches = emptyList()
+        showMatches(emptyList())
         render(false)
     }
 
     fun append(text: String) {
         query += text
-        search()
+        submitQuery()
     }
 
     fun delete() {
         if (query.isNotEmpty()) {
             query = query.substring(0, query.offsetByCodePoints(query.length, -1))
-            search()
+            submitQuery()
         }
     }
 
-    private fun search() {
+    private fun submitQuery() {
+        val request = SearchRequest(query)
+        latestRequest = request
+        label.text = query.ifEmpty { context.getString(R.string.emoji_search_title) }
+        showMatches(emptyList())
+        requests?.trySend(request)
+    }
+
+    private fun search(query: String, keyboard: Keyboard, dictionary: Lazy<SingleDictionaryFacilitator?>,
+                       defaultVersions: Map<String, String>): List<EmojiMatch> {
+        Log.d(TAG, "Looking up emoji search results")
         val offline = OfflineEmojiSearch.search(context, query)
-        val localized = dictionary?.takeIf { query.isNotBlank() }?.value?.getSuggestions(query.splitOnWhitespace())
-            ?.filter { it.isEmoji }?.map { it.word }.orEmpty()
-        matches = (localized + offline).map { getEmojiDefaultVersion(it) }.distinct()
+        val localized = try {
+            dictionary.value?.getSuggestions(query.splitOnWhitespace(), keyboard)
+                ?.filter { it.isEmoji }?.map { it.word }.orEmpty()
+        } catch (e: RuntimeException) {
+            if (e is CancellationException) throw e
+            Log.e(TAG, "Localized emoji lookup failed", e)
+            emptyList()
+        }
+        val matches = (localized + offline).map { defaultVersions[it] ?: it }.distinct()
             .filterNot { SupportedEmojis.isUnsupported(it) }
-        render(true)
+            .map { EmojiMatch(it, OfflineEmojiSearch.description(context, it) ?: it) }
+        Log.d(TAG, "Emoji lookup finished with ${matches.size} results")
+        return matches
     }
 
     private fun render(active: Boolean) {
@@ -145,18 +215,46 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
         close.visibility = if (active) View.VISIBLE else View.GONE
         // Reserve the results row for the entire search session, even before typing.
         scroll.visibility = if (active) View.VISIBLE else View.GONE
-        results.removeAllViews()
-        // Each result takes a full-height touch target in the suggestion strip.
-        matches.forEach { emoji ->
-            val view = TextView(context).apply {
-                text = emoji
+    }
+
+    @SuppressLint("NotifyDataSetChanged")
+    private fun showMatches(results: List<EmojiMatch>) {
+        if (matches.isEmpty() && results.isEmpty()) return
+        matches = results
+        resultAdapter.notifyDataSetChanged()
+        scroll.scrollToPosition(0)
+    }
+
+    private class SearchRequest(val query: String)
+    private data class EmojiMatch(val emoji: String, val description: String)
+    private class ResultHolder(val label: TextView) : RecyclerView.ViewHolder(label)
+
+    private inner class ResultAdapter : RecyclerView.Adapter<ResultHolder>() {
+        override fun getItemCount() = matches.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ResultHolder {
+            val view = TextView(parent.context).apply {
                 textSize = 25f
                 gravity = Gravity.CENTER
-                contentDescription = OfflineEmojiSearch.description(context, emoji) ?: emoji
-                setOnClickListener { onSelect(emoji) }
+                layoutParams = RecyclerView.LayoutParams(dp(44), RecyclerView.LayoutParams.MATCH_PARENT)
             }
-            results.addView(view, LayoutParams(dp(44), LayoutParams.MATCH_PARENT))
+            return ResultHolder(view).also { holder ->
+                view.setOnClickListener {
+                    matches.getOrNull(holder.bindingAdapterPosition)?.let { onSelect(it.emoji) }
+                }
+            }
         }
-        scroll.scrollTo(0, 0)
+
+        override fun onBindViewHolder(holder: ResultHolder, position: Int) {
+            val result = matches[position]
+            holder.label.text = result.emoji
+            holder.label.contentDescription = result.description
+        }
+    }
+
+    companion object {
+        private const val TAG = "InlineEmojiSearchView"
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val searchDispatcher = Dispatchers.IO.limitedParallelism(1)
     }
 }

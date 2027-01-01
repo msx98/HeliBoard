@@ -154,5 +154,6 @@ private val emojiNeutralVersions: MutableMap<String, String> = mutableMapOf()
 private val emojiPopupSpecs: MutableMap<String, String> = mutableMapOf()
 
 fun getEmojiDefaultVersion(emoji: String): String = emojiDefaultVersions[emoji] ?: emoji
+internal fun getEmojiDefaultVersions(): Map<String, String> = emojiDefaultVersions.toMap()
 fun getEmojiNeutralVersion(emoji: String): String = emojiNeutralVersions[emoji] ?: emoji
 fun getEmojiPopupSpec(emoji: String): String? = emojiPopupSpecs[emoji]
