@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -16,9 +17,10 @@ import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.common.splitOnWhitespace
 import helium314.keyboard.latin.settings.Settings
 
-/** A single suggestion-height strip. It never requests an input connection or focus. */
+/** Search bar above a suggestion-height, horizontally scrolling emoji result strip. */
 internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
     private val colors = Settings.getValues().mColors
+    private val rowHeight = resources.getDimensionPixelSize(R.dimen.config_suggestions_strip_height)
     private val pill = LinearLayout(context)
     private val label = TextView(context)
     private val close = TextView(context)
@@ -36,9 +38,8 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     init {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(10), dp(4), dp(10), dp(4))
+        orientation = VERTICAL
+        gravity = Gravity.TOP
         pill.orientation = HORIZONTAL
         pill.gravity = Gravity.CENTER_VERTICAL
         pill.setPadding(dp(12), 0, dp(8), 0)
@@ -67,11 +68,16 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
         close.setOnClickListener { onClose() }
         label.setOnClickListener { onStart() }
         pill.setOnClickListener { onStart() }
-        addView(pill, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        addView(pill, LayoutParams(LayoutParams.MATCH_PARENT, (rowHeight - dp(8)).coerceAtLeast(1)).apply {
+            setMargins(dp(10), dp(4), dp(10), dp(4))
+        })
         scroll.isHorizontalScrollBarEnabled = false
-        scroll.addView(results)
+        scroll.clipToPadding = false
+        scroll.setPadding(dp(4), 0, dp(4), 0)
+        results.orientation = HORIZONTAL
         results.gravity = Gravity.CENTER_VERTICAL
-        addView(scroll, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        scroll.addView(results, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, rowHeight))
         render(false)
     }
 
@@ -115,9 +121,10 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
     private fun render(active: Boolean) {
         label.text = query.ifEmpty { context.getString(R.string.emoji_search_title) }
         close.visibility = if (active) View.VISIBLE else View.GONE
-        scroll.visibility = if (active && query.isNotEmpty()) View.VISIBLE else View.GONE
+        // Reserve the results row for the entire search session, even before typing.
+        scroll.visibility = if (active) View.VISIBLE else View.GONE
         results.removeAllViews()
-        // Keep the query and results in the original suggestion strip, without adding a row.
+        // Each result takes a full-height touch target in the suggestion strip.
         matches.forEach { emoji ->
             val view = TextView(context).apply {
                 text = emoji
