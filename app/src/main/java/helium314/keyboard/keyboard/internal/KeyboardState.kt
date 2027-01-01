@@ -139,12 +139,12 @@ class KeyboardState(private val switchActions: SwitchActions) {
         }
     }
 
-    private fun resetToAlpha(autoCapsFlags: Int, recapitalizeMode: RecapitalizeMode?) {
+    private fun resetToAlpha(autoCapsFlags: Int, recapitalizeMode: RecapitalizeMode?, force: Boolean = false) {
         if (DebugFlags.DEBUG_ENABLED) {
             Log.d(TAG, "resetToAlpha: ${stateToString(autoCapsFlags, recapitalizeMode)}")
         }
         prevLayouts.wipe()
-        if (mode == Mode.ALPHABET) {
+        if (mode == Mode.ALPHABET && !force) {
             return
         }
         loadLayout(Alphabet(shiftMode, autoCapsFlags, recapitalizeMode))
@@ -294,11 +294,11 @@ class KeyboardState(private val switchActions: SwitchActions) {
 
     // TODO: Remove this method. Come up with a more comprehensive way to reset the keyboard layout
     //  when a keyboard layout set doesn't get reloaded in LatinIME.onStartInputViewInternal().
-    fun onResetKeyboardStateToAlphabet(autoCapsFlags: Int, recapitalizeMode: RecapitalizeMode?) {
+    fun onResetKeyboardStateToAlphabet(autoCapsFlags: Int, recapitalizeMode: RecapitalizeMode?, force: Boolean = false) {
         if (DEBUG_EVENT) {
             Log.d(TAG, "onResetKeyboardStateToAlphabet: ${stateToString(autoCapsFlags, recapitalizeMode)}")
         }
-        resetToAlpha(autoCapsFlags, recapitalizeMode)
+        resetToAlpha(autoCapsFlags, recapitalizeMode, force)
     }
 
     private fun updateAlphabetShiftState(autoCapsFlags: Int, recapitalizeMode: RecapitalizeMode?) {

@@ -37,16 +37,17 @@ data class KeyboardId(
     val isSplitLayout: Boolean,
     val oneHandedModeEnabled: Boolean,
     val internalAction: KeyboardLayoutSet.InternalAction?,
-    val emojiSearchAvailable: Boolean
+    val emojiSearchAvailable: Boolean,
+    val isInlineEmojiSearch: Boolean = false,
 ) {
     lateinit var editorInfo: EditorInfo // we don't want it in the data class constructor
 
-    constructor(element: KeyboardElement, params: KeyboardLayoutSet.Params) : this(
+    constructor(element: KeyboardElement, params: KeyboardLayoutSet.Params, isInlineEmojiSearch: Boolean = false) : this(
         element,
         params.subtype,
         params.keyboardWidth,
         params.keyboardHeight,
-        params.mode,
+        if (isInlineEmojiSearch) KeyboardMode.TEXT else params.mode,
         params.editorInfo.inputType,
         params.editorInfo.imeOptions,
         InputTypeUtils.getImeOptionsActionIdFromEditorInfo(params.editorInfo),
@@ -54,7 +55,7 @@ data class KeyboardId(
         params.settingsValues?.mShowsNumberRow ?: false,
         params.settingsValues?.mShowsNumberRowInSymbols ?: false,
         params.settingsValues?.isLanguageSwitchKeyEnabled ?: false,
-        params.settingsValues?.mShowsEmojiKey ?: false,
+        isInlineEmojiSearch || params.settingsValues?.mShowsEmojiKey == true,
         params.settingsValues?.mShowsDpadKey ?: false,
         params.editorInfo.actionLabel?.toString(),
         params.settingsValues?.mShowsVoiceInputKey ?: false,
@@ -62,6 +63,7 @@ data class KeyboardId(
         params.settingsValues?.mOneHandedModeEnabled ?: false,
         params.internalAction,
         params.emojiSearchAvailable,
+        isInlineEmojiSearch,
     ) {
         editorInfo = params.editorInfo
     }

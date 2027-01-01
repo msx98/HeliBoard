@@ -342,6 +342,11 @@ sealed interface KeyData : AbstractKeyData {
     fun toKeyParams(params: KeyboardParams, additionalLabelFlags: Int = 0): Key.KeyParams {
         val newWidth = if (width == 0f) getDefaultWidth(params) else width
         if (type == KeyType.PLACEHOLDER) return Key.KeyParams.newSpacer(params, newWidth)
+        if (params.mId.isInlineEmojiSearch && (code == KeyCode.EMOJI || label == toolbarKeyStrings[ToolbarKey.EMOJI])) {
+            Log.d("TextKeyData", "Replacing emoji key with the emoji-search ABC key")
+            val flags = Key.LABEL_FLAGS_PRESERVE_CASE or Key.LABEL_FLAGS_FOLLOW_FUNCTIONAL_TEXT_COLOR or Key.LABEL_FLAGS_AUTO_X_SCALE
+            return Key.KeyParams("ABC|!code/${KeyCode.EXIT_EMOJI_SEARCH}", params, newWidth, flags, Key.BACKGROUND_TYPE_FUNCTIONAL, null)
+        }
 
         val newCode: Int
         val newLabel: String

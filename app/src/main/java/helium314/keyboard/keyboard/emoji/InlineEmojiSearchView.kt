@@ -6,13 +6,17 @@ import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.animation.AnimationUtils
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.doOnPreDraw
+import androidx.core.view.isVisible
 import helium314.keyboard.keyboard.internal.keyboard_parser.getEmojiDefaultVersion
 import helium314.keyboard.keyboard.internal.keyboard_parser.loadEmojiDefaultVersionsAndPopupSpecs
 import helium314.keyboard.latin.R
+import helium314.keyboard.latin.SingleDictionaryFacilitator
 import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.common.splitOnWhitespace
 import helium314.keyboard.latin.settings.Settings
@@ -26,7 +30,7 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
     private val close = TextView(context)
     private val results = LinearLayout(context)
     private val scroll = HorizontalScrollView(context)
-    private var dictionary: helium314.keyboard.latin.SingleDictionaryFacilitator? = null
+    private var dictionary: Lazy<SingleDictionaryFacilitator?>? = null
     var onStart: () -> Unit = {}
     var onClose: () -> Unit = {}
     var onSelect: (String) -> Unit = {}
@@ -81,16 +85,34 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
         render(false)
     }
 
-    fun start() {
+    fun start(fromPalette: Boolean) {
         query = ""
         matches = emptyList()
-        loadEmojiDefaultVersionsAndPopupSpecs(context)
-        dictionary = EmojiSearchActivity.createEmojiDictFacilitatorForCurrentSettings(context)
+        dictionary = lazy(LazyThreadSafetyMode.NONE) {
+            loadEmojiDefaultVersionsAndPopupSpecs(context)
+            EmojiSearchActivity.createEmojiDictFacilitatorForCurrentSettings(context)
+        }
         render(true)
+
+        // The docked keyboard is bottom-anchored, so expanding the strip moves its first row up.
+        val slide = fromPalette && !Settings.getValues().mIsFloatingKeyboard
+        pill.translationY = if (slide) rowHeight.toFloat() else 0f
+        scroll.alpha = 0f
+        doOnPreDraw {
+            if (close.isVisible) {
+                val easing = AnimationUtils.loadInterpolator(context, android.R.interpolator.fast_out_slow_in)
+                pill.animate().translationY(0f).setDuration(220).setInterpolator(easing).start()
+                scroll.animate().alpha(1f).setStartDelay(95).setDuration(125).setInterpolator(easing).start()
+            }
+        }
     }
 
     fun stop() {
-        dictionary?.closeDictionaries()
+        pill.animate().cancel()
+        scroll.animate().cancel()
+        pill.translationY = 0f
+        scroll.alpha = 1f
+        dictionary?.takeIf { it.isInitialized() }?.value?.closeDictionaries()
         dictionary = null
         query = ""
         matches = emptyList()
@@ -111,7 +133,7 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
 
     private fun search() {
         val offline = OfflineEmojiSearch.search(context, query)
-        val localized = dictionary?.takeIf { query.isNotBlank() }?.getSuggestions(query.splitOnWhitespace())
+        val localized = dictionary?.takeIf { query.isNotBlank() }?.value?.getSuggestions(query.splitOnWhitespace())
             ?.filter { it.isEmoji }?.map { it.word }.orEmpty()
         matches = (localized + offline).map { getEmojiDefaultVersion(it) }.distinct()
             .filterNot { SupportedEmojis.isUnsupported(it) }

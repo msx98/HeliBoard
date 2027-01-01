@@ -108,7 +108,7 @@ class KeyboardSwitcher private constructor() {
             emojiSearchStrip = view
             stripContainer.addView(view, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            view.onStart = { latinIME.launchEmojiSearch() }
+            view.onStart = { startInlineEmojiSearch() }
             view.onClose = { closeInlineEmojiSearch() }
             view.onSelect = { selectInlineEmoji(it) }
         }
@@ -121,14 +121,16 @@ class KeyboardSwitcher private constructor() {
     }
 
     fun startInlineEmojiSearch() {
-        val binding = inputView ?: return
-        if (isInlineEmojiSearchActive) return
-        binding.showEmojiSearchStrip()
+        Log.d(TAG, "Starting the inline emoji search transition")
+        if (isInlineEmojiSearchActive || inputView == null || keyboardLayoutSet == null) {
+            Log.d(TAG, "Skipped the inline emoji search transition: search already active or keyboard unavailable")
+            return
+        }
+        val fromPalette = isShowingEmojiPalettes
         isInlineEmojiSearchActive = true
-        emojiSearchStrip?.start()
-        state.onResetKeyboardStateToAlphabet(0, null)
-        // A search invoked by a toolbar key may already be on the alphabet layout.
-        binding.showEmojiSearchStrip()
+        state.onResetKeyboardStateToAlphabet(0, null, force = true)
+        emojiSearchStrip?.start(fromPalette)
+        Log.d(TAG, "Inline emoji search layout is ready")
     }
 
     private fun stopInlineEmojiSearch() {
@@ -141,8 +143,7 @@ class KeyboardSwitcher private constructor() {
     fun cancelInlineEmojiSearch() {
         if (!isInlineEmojiSearchActive) return
         stopInlineEmojiSearch()
-        resetKeyboardStateToAlphabet()
-        setMainKeyboardFrame(Settings.getValues(), KeyboardSwitchState.OTHER)
+        state.onResetKeyboardStateToAlphabet(latinIME.currentAutoCapsState, latinIME.currentRecapitalizeState, force = true)
     }
 
     fun closeInlineEmojiSearch(): Boolean {
@@ -155,12 +156,10 @@ class KeyboardSwitcher private constructor() {
     private fun selectInlineEmoji(emoji: String) {
         if (!isInlineEmojiSearchActive) return
         if (!Settings.getValues().mIncognitoModeEnabled) RecentEmojis.add(emoji)
-        stopInlineEmojiSearch()
         if (Settings.getValues().mAlphaAfterEmojiInEmojiView) {
-            setMainKeyboardFrame(Settings.getValues(), KeyboardSwitchState.OTHER)
-            resetKeyboardStateToAlphabet()
+            cancelInlineEmojiSearch()
         } else {
-            setEmojiKeyboard()
+            closeInlineEmojiSearch()
         }
         latinIME.onTextInput(emoji)
     }
@@ -174,6 +173,7 @@ class KeyboardSwitcher private constructor() {
         if (!isInlineEmojiSearchActive) return false
         when (code) {
             KeyCode.DELETE, KeyCode.DELETE_WORD -> emojiSearchStrip?.delete()
+            KeyCode.EXIT_EMOJI_SEARCH -> cancelInlineEmojiSearch()
             KeyCode.EMOJI, KeyCode.EMOJI_SEARCH -> closeInlineEmojiSearch()
             Constants.CODE_ENTER, KeyCode.SHIFT_ENTER -> emojiSearchStrip?.matches?.firstOrNull()?.let { selectInlineEmoji(it) }
             KeyCode.SHIFT, KeyCode.CAPS_LOCK, KeyCode.SYMBOL, KeyCode.SYMBOL_ALPHA, KeyCode.ALPHA -> {
@@ -464,20 +464,22 @@ class KeyboardSwitcher private constructor() {
     private fun setMainKeyboardFrame(settingsValues: SettingsValues, toggleState: KeyboardSwitchState) {
         val inputView = inputView ?: return
         val isGone = isImeSuppressedByHardwareKeyboard(settingsValues, toggleState)
-        inputView.stripContainer.isVisible = latinIME.hasSuggestionStripView()
         PointerTracker.switchTo(inputView.keyboardView)
         inputView.keyboardView.isGone = isGone
         inputView.keyboardFrame.isGone = isGone
-        inputView.wrapperView.isGone = Settings.getInstance().readShowToolbarOnly() && toggleState == KeyboardSwitchState.OTHER
+        inputView.wrapperView.isGone = !isInlineEmojiSearchActive && Settings.getInstance().readShowToolbarOnly() && toggleState == KeyboardSwitchState.OTHER
         inputView.mainKeyboardFrame.imeFooter.isVisible = !isGone && inputView.wrapperView.isVisible
         updateFooterVoice(settingsValues)
         emojiPalettes?.isGone = true
         emojiPalettes?.stopEmojiPalettes()
         inputView.emojiTabStrip.isGone = true
         inputView.clipboardStripScrollView.isGone = true
-        inputView.suggestionStripView.isVisible = latinIME.hasSuggestionStripView()
         if (isInlineEmojiSearchActive) inputView.showEmojiSearchStrip()
-        else emojiSearchStrip?.isGone = true
+        else {
+            emojiSearchStrip?.isGone = true
+            inputView.stripContainer.isVisible = latinIME.hasSuggestionStripView()
+            inputView.suggestionStripView.isVisible = latinIME.hasSuggestionStripView()
+        }
         clipboardHistory?.isGone = true
         clipboardHistory?.stopClipboardHistory()
     }
@@ -831,7 +833,7 @@ class KeyboardSwitcher private constructor() {
             setMainKeyboardFrame(currentSettingsValues, toggleState)
             // TODO: pass this object to setKeyboard instead of getting the current values.
             val oldKeyboard = inputView.keyboardView.keyboard
-            val newKeyboard = keyboardLayoutSet!!.getKeyboard(keyboardElement)
+            val newKeyboard = keyboardLayoutSet!!.getKeyboard(keyboardElement, isInlineEmojiSearchActive)
             inputView.keyboardView.setKeyboard(newKeyboard)
             inputView.root.setKeyboardTopPadding(newKeyboard.mTopPadding)
             inputView.keyboardView.setKeyPreviewPopupEnabled(currentSettingsValues.mKeyPreviewPopupOn)
