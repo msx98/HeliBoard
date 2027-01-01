@@ -93,8 +93,8 @@
             android:contentDescription="@string/switch_language"
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
-            android:paddingTop="2dp"
-            android:paddingBottom="14dp"
+            android:paddingTop="0dp"
+            android:paddingBottom="16dp"
             android:scaleType="fitCenter"
             android:src="@drawable/sym_keyboard_language_switch_lxx" />
 
@@ -111,8 +111,8 @@
             android:contentDescription="@string/voice"
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
-            android:paddingTop="2dp"
-            android:paddingBottom="14dp"
+            android:paddingTop="0dp"
+            android:paddingBottom="16dp"
             android:scaleType="fitCenter"
             android:src="@drawable/sym_keyboard_voice_rounded" />
     </LinearLayout>

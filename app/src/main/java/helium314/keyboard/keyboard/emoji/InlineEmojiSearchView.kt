@@ -3,7 +3,10 @@ package helium314.keyboard.keyboard.emoji
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -42,7 +45,7 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
     private val colors = Settings.getValues().mColors
     private var rowHeight = resources.getDimensionPixelSize(R.dimen.config_suggestions_strip_height)
     private val pill = LinearLayout(context)
-    private val label = TextView(context)
+    private val label = QueryLabel(context)
     private val close = TextView(context)
     private val resultAdapter = ResultAdapter()
     private val scroll = RecyclerView(context)
@@ -186,7 +189,7 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
     private fun submitQuery() {
         val request = SearchRequest(query)
         latestRequest = request
-        label.text = query.ifEmpty { context.getString(R.string.emoji_search_title) }
+        label.updateQuery(query, active = true)
         showMatches(emptyList())
         requests?.trySend(request)
     }
@@ -211,7 +214,7 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
     }
 
     private fun render(active: Boolean) {
-        label.text = query.ifEmpty { context.getString(R.string.emoji_search_title) }
+        label.updateQuery(query, active)
         close.visibility = if (active) View.VISIBLE else View.GONE
         // Reserve the results row for the entire search session, even before typing.
         scroll.visibility = if (active) View.VISIBLE else View.GONE
@@ -228,6 +231,40 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
     private class SearchRequest(val query: String)
     private data class EmojiMatch(val emoji: String, val description: String)
     private class ResultHolder(val label: TextView) : RecyclerView.ViewHolder(label)
+
+    private class QueryLabel(context: Context) : TextView(context) {
+        private val caretPaint = Paint()
+        private val caretWidth = resources.displayMetrics.density.coerceAtLeast(1f)
+        private var caretOffset = -1
+        private var blinkStart = 0L
+
+        fun updateQuery(query: String, active: Boolean) {
+            Log.d(TAG, "Updating the emoji query caret (active=$active)")
+            text = query.ifEmpty { context.getString(R.string.emoji_search_title) }
+            caretOffset = if (active) query.length else -1
+            blinkStart = SystemClock.uptimeMillis()
+            invalidate()
+            Log.d(TAG, "Emoji query caret redraw scheduled")
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val line = layout ?: return
+            if (caretOffset < 0 || !isShown || windowVisibility != View.VISIBLE) return
+            val elapsed = SystemClock.uptimeMillis() - blinkStart
+            if ((elapsed / BLINK_INTERVAL_MS) % 2 == 0L) {
+                val edge = compoundPaddingLeft + line.getPrimaryHorizontal(caretOffset)
+                val x = if (caretOffset == 0 && line.getParagraphDirection(0) > 0) edge - caretWidth else edge
+                val right = (scrollX + width - compoundPaddingRight - caretWidth).coerceAtLeast(0f)
+                val left = x.coerceIn(scrollX.toFloat().coerceAtMost(right), right)
+                val top = (totalPaddingTop + line.getLineTop(0)).toFloat()
+                val bottom = (totalPaddingTop + line.getLineBottom(0)).toFloat()
+                caretPaint.color = currentTextColor
+                canvas.drawRect(left, top, left + caretWidth, bottom, caretPaint)
+            }
+            postInvalidateDelayed(BLINK_INTERVAL_MS - elapsed % BLINK_INTERVAL_MS)
+        }
+    }
 
     private inner class ResultAdapter : RecyclerView.Adapter<ResultHolder>() {
         override fun getItemCount() = matches.size
@@ -254,6 +291,7 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
 
     companion object {
         private const val TAG = "InlineEmojiSearchView"
+        private const val BLINK_INTERVAL_MS = 500L
         @OptIn(ExperimentalCoroutinesApi::class)
         private val searchDispatcher = Dispatchers.IO.limitedParallelism(1)
     }
