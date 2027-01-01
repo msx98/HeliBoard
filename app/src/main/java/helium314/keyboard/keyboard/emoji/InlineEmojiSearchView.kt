@@ -44,7 +44,7 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
         pill.setPadding(dp(12), 0, dp(8), 0)
         pill.background = GradientDrawable().apply {
             cornerRadius = dp(12).toFloat()
-            setColor(colors.get(ColorType.EMOJI_SEARCH_BACKGROUND))
+            setColor(this@InlineEmojiSearchView.colors.get(ColorType.EMOJI_SEARCH_BACKGROUND))
         }
         label.setTextColor(colors.get(ColorType.EMOJI_SEARCH_TEXT))
         label.textSize = 16f
