@@ -52,23 +52,28 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     private var subtypeSwitchCount = 0
 
     override fun onPressKey(primaryCode: Int, repeatCount: Int, pointerCount: Int, hapticEvent: HapticEvent) {
-        metaOnPressKey(primaryCode)
-        keyboardSwitcher.onPressKey(primaryCode, pointerCount, latinIME.currentAutoCapsState, latinIME.currentRecapitalizeState)
+        if (!keyboardSwitcher.isInlineEmojiSearchActive) metaOnPressKey(primaryCode)
+        keyboardSwitcher.onPressKey(primaryCode, pointerCount,
+            if (keyboardSwitcher.isInlineEmojiSearchActive) 0 else latinIME.currentAutoCapsState,
+            if (keyboardSwitcher.isInlineEmojiSearchActive) null else latinIME.currentRecapitalizeState)
         // we need to use LatinIME for handling of key-down audio and haptics
         latinIME.hapticAndAudioFeedback(primaryCode, repeatCount, hapticEvent)
     }
 
     override fun onLongPressKey(primaryCode: Int) {
-        metaOnLongPressKey(primaryCode)
+        if (!keyboardSwitcher.isInlineEmojiSearchActive) metaOnLongPressKey(primaryCode)
         performHapticFeedback(HapticEvent.KEY_LONG_PRESS)
     }
 
     override fun onReleaseKey(primaryCode: Int, withSliding: Boolean) {
-        metaOnReleaseKey(primaryCode)
-        keyboardSwitcher.onReleaseKey(primaryCode, withSliding, latinIME.currentAutoCapsState, latinIME.currentRecapitalizeState)
+        if (!keyboardSwitcher.isInlineEmojiSearchActive) metaOnReleaseKey(primaryCode)
+        keyboardSwitcher.onReleaseKey(primaryCode, withSliding,
+            if (keyboardSwitcher.isInlineEmojiSearchActive) 0 else latinIME.currentAutoCapsState,
+            if (keyboardSwitcher.isInlineEmojiSearchActive) null else latinIME.currentRecapitalizeState)
     }
 
     override fun onKeyUp(keyCode: Int, keyEvent: KeyEvent): Boolean {
+        if (keyboardSwitcher.isInlineEmojiSearchActive) return true
         emojiAltPhysicalKeyDetector.onKeyUp(keyEvent)
         if (!settings.current.mEnableHardwareKeyboard)
             return false
@@ -78,6 +83,16 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     }
 
     override fun onKeyDown(keyCode: Int, keyEvent: KeyEvent): Boolean {
+        if (keyboardSwitcher.isInlineEmojiSearchActive) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_DEL -> keyboardSwitcher.handleInlineEmojiCode(KeyCode.DELETE)
+                KeyEvent.KEYCODE_ENTER -> keyboardSwitcher.handleInlineEmojiCode(Constants.CODE_ENTER)
+                KeyEvent.KEYCODE_ESCAPE -> keyboardSwitcher.closeInlineEmojiSearch()
+                else -> if (keyEvent.unicodeChar >= 32)
+                    keyboardSwitcher.handleInlineEmojiCode(keyEvent.unicodeChar)
+            }
+            return true
+        }
         emojiAltPhysicalKeyDetector.onKeyDown(keyEvent)
         if (!settings.current.mEnableHardwareKeyboard)
             return false
@@ -104,6 +119,11 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     }
 
     override fun onCodeInput(primaryCode: Int, x: Int, y: Int, isKeyRepeat: Boolean) {
+        if (keyboardSwitcher.handleInlineEmojiCode(primaryCode)) return
+        if (primaryCode == KeyCode.EMOJI_SEARCH) {
+            latinIME.launchEmojiSearch()
+            return
+        }
         when (primaryCode) {
             KeyCode.TOGGLE_AUTOCORRECT -> return settings.toggleAutoCorrect()
             KeyCode.TOGGLE_INCOGNITO_MODE -> {
@@ -154,9 +174,13 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         metaAfterCodeInput(primaryCode)
     }
 
-    override fun onTextInput(text: String?) = latinIME.onTextInput(text)
+    override fun onTextInput(text: String?) {
+        if (keyboardSwitcher.isInlineEmojiSearchActive) keyboardSwitcher.appendInlineEmojiQuery(text)
+        else latinIME.onTextInput(text)
+    }
 
     override fun onContent(content: InputContentInfoCompat) {
+        if (keyboardSwitcher.isInlineEmojiSearchActive) return
         val editorInfo = latinIME.currentInputEditorInfo
         val editorMimeTypes = EditorInfoCompat.getContentMimeTypes(editorInfo)
         if (editorMimeTypes.any { content.description.hasMimeType(it) }) {
@@ -166,13 +190,21 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         }
     }
 
-    override fun onStartBatchInput() = latinIME.onStartBatchInput()
+    override fun onStartBatchInput() {
+        if (!keyboardSwitcher.isInlineEmojiSearchActive) latinIME.onStartBatchInput()
+    }
 
-    override fun onUpdateBatchInput(batchPointers: InputPointers?) = latinIME.onUpdateBatchInput(batchPointers)
+    override fun onUpdateBatchInput(batchPointers: InputPointers?) {
+        if (!keyboardSwitcher.isInlineEmojiSearchActive) latinIME.onUpdateBatchInput(batchPointers)
+    }
 
-    override fun onEndBatchInput(batchPointers: InputPointers?) = latinIME.onEndBatchInput(batchPointers)
+    override fun onEndBatchInput(batchPointers: InputPointers?) {
+        if (!keyboardSwitcher.isInlineEmojiSearchActive) latinIME.onEndBatchInput(batchPointers)
+    }
 
-    override fun onCancelBatchInput() = latinIME.onCancelBatchInput()
+    override fun onCancelBatchInput() {
+        if (!keyboardSwitcher.isInlineEmojiSearchActive) latinIME.onCancelBatchInput()
+    }
 
     // User released a finger outside any key
     override fun onCancelInput() { }
@@ -196,7 +228,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         }
     }
 
-    override fun onHorizontalSpaceSwipe(steps: Int): Boolean = when (Settings.getValues().mSpaceSwipeHorizontal) {
+    override fun onHorizontalSpaceSwipe(steps: Int): Boolean = if (keyboardSwitcher.isInlineEmojiSearchActive) false else when (Settings.getValues().mSpaceSwipeHorizontal) {
         KeyboardActionListener.SwipeAction.MOVE_CURSOR -> onMoveCursorHorizontally(steps)
         KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE -> onLanguageSlide(steps)
         KeyboardActionListener.SwipeAction.TOGGLE_NUMPAD -> {
@@ -210,7 +242,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         else -> false
     }
 
-    override fun onVerticalSpaceSwipe(steps: Int): Boolean = when (Settings.getValues().mSpaceSwipeVertical) {
+    override fun onVerticalSpaceSwipe(steps: Int): Boolean = if (keyboardSwitcher.isInlineEmojiSearchActive) false else when (Settings.getValues().mSpaceSwipeVertical) {
         KeyboardActionListener.SwipeAction.MOVE_CURSOR -> onMoveCursorVertically(steps)
         KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE -> onLanguageSlide(steps)
         KeyboardActionListener.SwipeAction.TOGGLE_NUMPAD -> {
@@ -242,6 +274,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     }
 
     override fun onEndSpaceSwipe() {
+        if (keyboardSwitcher.isInlineEmojiSearchActive) return
         initialSubtype = null
         subtypeSwitchCount = 0
     }
@@ -255,6 +288,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     }
 
     override fun onMoveDeletePointer(steps: Int) {
+        if (keyboardSwitcher.isInlineEmojiSearchActive) return
         inputLogic.finishInput()
         val end = connection.expectedSelectionEnd
         val actualSteps = actualSteps(steps)
@@ -277,6 +311,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     }
 
     override fun onUpWithDeletePointerActive() {
+        if (keyboardSwitcher.isInlineEmojiSearchActive) return
         if (!connection.hasSelection()) return
         inputLogic.finishInput()
         onCodeInput(KeyCode.DELETE, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false)

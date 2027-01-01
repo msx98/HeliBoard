@@ -3,6 +3,8 @@ name: HeliBoard personal APK
 on:
   push:
     branches: ['**']
+  pull_request:
+    types: [opened, reopened]
   workflow_dispatch:
 
 permissions:
@@ -10,12 +12,14 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -45,13 +49,13 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
     concurrency:
-      group: release-${{ github.sha }}
+      group: release-${{ github.event.pull_request.head.sha || github.sha }}
       cancel-in-progress: false
     steps:
       - uses: actions/download-artifact@v4
@@ -60,25 +64,44 @@ jobs:
           path: dist
       - name: Verify checksum
         run: cd dist && sha256sum -c SHA256SUMS
-      - name: Publish commit release
+      - name: Publish commit release or PR prerelease
         env:
           GH_TOKEN: ${{ github.token }}
+          BUILD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BUILD_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
         shell: bash
         run: |
           set -euo pipefail
-          tag="build-$GITHUB_SHA"
+          latest=false
+          prerelease=()
+          if [[ "$BUILD_BRANCH" == main && "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            tag="build-$BUILD_SHA"
+            title="HeliBoard build ${BUILD_SHA:0:12}"
+            if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$BUILD_SHA" ]]; then
+              latest=true
+            fi
+          else
+            if [[ -z "$PR_NUMBER" ]]; then
+              PR_NUMBER="$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+                -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$BUILD_BRANCH" |
+                jq -r --arg repo "$GITHUB_REPOSITORY" '[.[] | select(.head.repo.full_name == $repo)][0].number // empty')"
+            fi
+            if [[ -z "$PR_NUMBER" ]]; then
+              echo "No open same-repository PR for this branch; keeping APK as an artifact only."
+              exit 0
+            fi
+            tag="pr-$PR_NUMBER-$BUILD_SHA"
+            title="HeliBoard PR #$PR_NUMBER — ${BUILD_SHA:0:12}"
+            prerelease=(--prerelease)
+          fi
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists for this commit."
             exit 0
           fi
-          latest=false
-          if [[ "$GITHUB_REF_NAME" == "main" ]] &&
-             [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]; then
-            latest=true
-          fi
           gh release create "$tag" dist/HeliBoard-personal.apk dist/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "HeliBoard build ${GITHUB_SHA:0:12}" \
-            --notes "Automated APK build from commit $GITHUB_SHA. CI run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            --latest="$latest"
+            --target "$BUILD_SHA" \
+            --title "$title" \
+            --notes "Automated APK build from commit $BUILD_SHA. CI run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --latest="$latest" "${prerelease[@]}"

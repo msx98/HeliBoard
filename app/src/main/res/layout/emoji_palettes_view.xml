@@ -15,39 +15,46 @@
     android:background="@android:color/transparent"
     style="?attr/emojiPalettesViewStyle"
 >
-    <TextView
-        android:id="@+id/emoji_search_launcher"
-        android:layout_width="match_parent"
-        android:layout_height="40dp"
-        android:layout_marginStart="10dp"
-        android:layout_marginEnd="10dp"
-        android:layout_marginTop="6dp"
-        android:layout_marginBottom="4dp"
-        android:gravity="center_vertical"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
-        android:text="@string/emoji_search_title"
-        android:textSize="16sp"
-        android:clickable="true"
-        android:focusable="true" />
     <androidx.viewpager2.widget.ViewPager2
         android:id="@+id/emoji_pager"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
+        android:layout_height="0dp"
+        android:layout_weight="1" />
     <helium314.keyboard.keyboard.emoji.EmojiCategoryPageIndicatorView
         android:id="@+id/emoji_category_page_id_view"
         android:layout_width="match_parent"
         android:layout_height="2dip" />
     <LinearLayout
-        android:id="@+id/emoji_categories_bottom"
+        android:id="@+id/emoji_bottom_row"
         android:layout_width="match_parent"
-        android:layout_height="36dp"
-        android:paddingStart="4dp"
-        android:paddingEnd="4dp"
-        android:orientation="horizontal" />
-    <helium314.keyboard.keyboard.MainKeyboardView
-        android:id="@+id/bottom_row_keyboard"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
+        android:layout_height="48dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <TextView
+            android:id="@+id/emoji_alpha"
+            android:layout_width="0dp"
+            android:layout_weight="1.5"
+            android:layout_height="match_parent"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:gravity="center"
+            android:text="ABC"
+            android:textSize="14sp" />
+        <LinearLayout
+            android:id="@+id/emoji_categories_bottom"
+            android:layout_width="0dp"
+            android:layout_weight="11"
+            android:layout_height="match_parent"
+            android:orientation="horizontal" />
+        <ImageView
+            android:id="@+id/emoji_delete"
+            android:layout_width="0dp"
+            android:layout_weight="1.5"
+            android:layout_height="match_parent"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/label_delete_key"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/sym_keyboard_delete_rounded" />
+    </LinearLayout>
 
 </helium314.keyboard.keyboard.emoji.EmojiPalettesView>

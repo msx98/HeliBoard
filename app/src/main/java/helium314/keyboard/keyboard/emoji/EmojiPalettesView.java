@@ -34,14 +34,10 @@ import helium314.keyboard.event.HapticEvent;
 import helium314.keyboard.keyboard.Key;
 import helium314.keyboard.keyboard.Keyboard;
 import helium314.keyboard.keyboard.KeyboardActionListener;
-import helium314.keyboard.keyboard.KeyboardElement;
 import helium314.keyboard.keyboard.KeyboardLayoutSet;
 import helium314.keyboard.keyboard.KeyboardSwitcher;
 import helium314.keyboard.keyboard.KeyboardView;
 import helium314.keyboard.keyboard.MainKeyboardView;
-import helium314.keyboard.keyboard.PointerTracker;
-import helium314.keyboard.keyboard.internal.KeyDrawParams;
-import helium314.keyboard.keyboard.internal.KeyVisualAttributes;
 import helium314.keyboard.keyboard.internal.keyboard_parser.EmojiParserKt;
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode;
 import helium314.keyboard.latin.AudioAndHapticFeedbackManager;
@@ -220,21 +216,21 @@ public final class EmojiPalettesView extends LinearLayout
                 R.styleable.EmojiPalettesView, defStyle, R.style.EmojiPalettesView);
         mEmojiCategory = new EmojiCategory(context, layoutSet, emojiPalettesViewAttr);
         emojiPalettesViewAttr.recycle();
-        setFitsSystemWindows(true);
+        setFitsSystemWindows(false);
     }
 
     @Override
     protected void onMeasure(final int widthMeasureSpec, final int heightMeasureSpec) {
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-        final Resources res = getContext().getResources();
-        // The main keyboard expands to the entire this {@link KeyboardView}.
         final int width = ResourceUtils.getKeyboardWidth(getContext(), Settings.getValues())
                 + getPaddingLeft() + getPaddingRight();
-        final int height = ResourceUtils.getSecondaryKeyboardHeight(res, Settings.getValues())
-                + getPaddingTop() + getPaddingBottom() + dp(86);
-        mEmojiCategoryPageIndicatorView.mWidth = width;
-        setMeasuredDimension(width, height);
+        final int height = mReferenceKeyboardHeight > 0 ? mReferenceKeyboardHeight
+                : ResourceUtils.getKeyboardHeight(getResources(), Settings.getValues());
+        if (mEmojiCategoryPageIndicatorView != null) mEmojiCategoryPageIndicatorView.mWidth = width;
+        super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
     }
+
+    private int mReferenceKeyboardHeight;
 
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
@@ -278,27 +274,26 @@ public final class EmojiPalettesView extends LinearLayout
         for (EmojiCategory.CategoryProperties properties : mEmojiCategory.getShownCategories()) {
             addTab(mTabStrip, properties.getCategory());
         }
-        TextView search = findViewById(R.id.emoji_search_launcher);
-        int textColor = mColors.get(ColorType.EMOJI_SEARCH_TEXT);
-        GradientDrawable shape = new GradientDrawable();
-        shape.setCornerRadius(dp(12));
-        shape.setColor(mColors.get(ColorType.EMOJI_SEARCH_BACKGROUND));
-        search.setTextColor(textColor);
-        var searchIcon = getContext().getDrawable(R.drawable.sym_keyboard_search_rounded);
-        if (searchIcon != null) {
-            searchIcon = searchIcon.mutate();
-            searchIcon.setTint(textColor);
-            searchIcon.setBounds(0, 0, dp(19), dp(19));
-            search.setCompoundDrawablesRelative(searchIcon, null, null, null);
-            search.setCompoundDrawablePadding(dp(10));
-        }
-        search.setBackground(new RippleDrawable(ColorStateList.valueOf(0x327f7f7f), shape, null));
-        search.setOnClickListener(v -> mKeyboardActionListener.onCodeInput(
-                KeyCode.EMOJI_SEARCH, NOT_A_COORDINATE, NOT_A_COORDINATE, false));
+        final TextView alpha = findViewById(R.id.emoji_alpha);
+        alpha.setTextColor(mColors.get(ColorType.KEY_ICON));
+        alpha.setOnClickListener(v -> sendBottomCode(KeyCode.ALPHA, false));
+        final ImageView delete = findViewById(R.id.emoji_delete);
+        mColors.setColor(delete, ColorType.KEY_ICON);
+        delete.setOnClickListener(v -> sendBottomCode(KeyCode.DELETE, false));
+        delete.setOnLongClickListener(v -> {
+            final Runnable repeat = new Runnable() {
+                @Override public void run() {
+                    if (!delete.isPressed() || !delete.isShown()) return;
+                    sendBottomCode(KeyCode.DELETE, true);
+                    delete.postDelayed(this, 55);
+                }
+            };
+            repeat.run();
+            return true;
+        });
 
         mPager = findViewById(R.id.emoji_pager);
         mPager.setAdapter(new PagerAdapter(mPager));
-        mEmojiLayoutParams.setEmojiListProperties(mPager);
         mEmojiCategoryPageIndicatorView = findViewById(R.id.emoji_category_page_id_view);
         mEmojiLayoutParams.setCategoryPageIdViewProperties(mEmojiCategoryPageIndicatorView);
         setCurrentCategory(mEmojiCategory.getCurrentCategory(), true);
@@ -389,14 +384,29 @@ public final class EmojiPalettesView extends LinearLayout
         setLayerType(LAYER_TYPE_HARDWARE, null);
     }
 
-    public void startEmojiPalettes(final KeyVisualAttributes keyVisualAttr,
+    public void startEmojiPalettes(final MainKeyboardView reference,
                final EditorInfo editorInfo, final KeyboardActionListener keyboardActionListener) {
         initialize();
-
-        setupBottomRowKeyboard(editorInfo, keyboardActionListener);
-        final KeyDrawParams params = new KeyDrawParams();
-        params.updateParams(mEmojiLayoutParams.getBottomRowKeyboardHeight(), keyVisualAttr);
-        new EmojiLayoutParams(getResources()).setEmojiListProperties(mPager); // necessary when floating
+        setKeyboardActionListener(keyboardActionListener);
+        final Keyboard keyboard = reference.getKeyboard();
+        if (keyboard != null) {
+            mReferenceKeyboardHeight = keyboard.mOccupiedHeight + reference.getPaddingTop()
+                    + reference.getPaddingBottom();
+            int rowTop = keyboard.mOccupiedHeight - keyboard.mMostCommonKeyHeight - keyboard.mVerticalGap;
+            int bottomPadding = 0;
+            for (Key key : keyboard.getSortedKeys()) {
+                if (key.getCode() == helium314.keyboard.latin.common.Constants.CODE_SPACE) {
+                    rowTop = key.getY() - keyboard.mVerticalGap / 2;
+                    bottomPadding = Math.max(0, keyboard.mOccupiedHeight - key.getY() - key.getHeight());
+                    break;
+                }
+            }
+            View row = findViewById(R.id.emoji_bottom_row);
+            ViewGroup.LayoutParams lp = row.getLayoutParams();
+            lp.height = Math.max(dp(28), keyboard.mOccupiedHeight - rowTop + reference.getPaddingBottom());
+            row.setLayoutParams(lp);
+            row.setPadding(row.getPaddingLeft(), 0, row.getPaddingRight(), bottomPadding + reference.getPaddingBottom());
+        }
         mEmojiCategory.reloadRecents(); // in case recents changed from outside emoji keyboards
         setupSidePadding();
         initDictionaryFacilitator();
@@ -415,13 +425,10 @@ public final class EmojiPalettesView extends LinearLayout
         mPager.getAdapter().notifyItemChanged(mEmojiCategory.getRecentTabId());
     }
 
-    private void setupBottomRowKeyboard(EditorInfo editorInfo, KeyboardActionListener keyboardActionListener) {
-        MainKeyboardView keyboardView = findViewById(R.id.bottom_row_keyboard);
-        keyboardView.setKeyboardActionListener(keyboardActionListener);
-        PointerTracker.switchTo(keyboardView);
-        KeyboardLayoutSet kls = KeyboardLayoutSet.Builder.Companion.buildEmojiClipBottomRow(getContext(), editorInfo);
-        Keyboard keyboard = kls.getKeyboard(KeyboardElement.EMOJI_BOTTOM_ROW);
-        keyboardView.setKeyboard(keyboard);
+    private void sendBottomCode(int code, boolean repeat) {
+        mKeyboardActionListener.onPressKey(code, repeat ? 1 : 0, 1, HapticEvent.KEY_PRESS);
+        mKeyboardActionListener.onCodeInput(code, NOT_A_COORDINATE, NOT_A_COORDINATE, repeat);
+        mKeyboardActionListener.onReleaseKey(code, false);
     }
 
     private void setupSidePadding() {
