@@ -126,6 +126,13 @@ class KeyboardSwitcher private constructor() {
         emojiSearchStrip?.stop()
     }
 
+    fun cancelInlineEmojiSearch() {
+        if (!isInlineEmojiSearchActive) return
+        stopInlineEmojiSearch()
+        resetKeyboardStateToAlphabet()
+        setMainKeyboardFrame(Settings.getValues(), KeyboardSwitchState.OTHER)
+    }
+
     fun closeInlineEmojiSearch(): Boolean {
         if (!isInlineEmojiSearchActive) return false
         stopInlineEmojiSearch()
@@ -431,8 +438,7 @@ class KeyboardSwitcher private constructor() {
     }
 
     fun onHideWindow() {
-        stopInlineEmojiSearch()
-        emojiSearchStrip?.isGone = true
+        cancelInlineEmojiSearch()
         inputView?.keyboardView?.onHideWindow()
     }
 
