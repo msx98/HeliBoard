@@ -34,13 +34,27 @@ jobs:
         run: python3 tools/fetch-personal-glide.py
       - name: Build personal APK
         run: ./gradlew --no-daemon --build-cache :app:assembleDebug
-      - name: Verify and stage APK
+      - name: Sign APK with persistent Android release key
+        env:
+          ANDROID_RELEASE_P12_B64: ${{ secrets.ANDROID_RELEASE_P12_B64 }}
+          ANDROID_RELEASE_PASSWORD: ${{ secrets.ANDROID_RELEASE_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
+          : "${ANDROID_RELEASE_P12_B64:?Missing ANDROID_RELEASE_P12_B64 Actions secret}"
+          : "${ANDROID_RELEASE_PASSWORD:?Missing ANDROID_RELEASE_PASSWORD Actions secret}"
+          umask 077
+          keydir="$(mktemp -d "$RUNNER_TEMP/heli-board-signing.XXXXXX")"
+          trap 'rm -rf "$keydir"' EXIT
+          printf '%s' "$ANDROID_RELEASE_P12_B64" | base64 --decode > "$keydir/android-release.p12"
+          unset ANDROID_RELEASE_P12_B64
           mkdir -p dist
-          cp app/build/outputs/apk/debug/*-debug.apk dist/HeliBoard-personal.apk
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose dist/HeliBoard-personal.apk
+          apksigner="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          "$apksigner" sign --ks "$keydir/android-release.p12" --ks-type PKCS12 \
+            --ks-pass env:ANDROID_RELEASE_PASSWORD --key-pass env:ANDROID_RELEASE_PASSWORD \
+            --v4-signing-enabled false --out dist/HeliBoard-personal.apk app/build/outputs/apk/debug/*-debug.apk
+          unset ANDROID_RELEASE_PASSWORD
+          "$apksigner" verify --verbose --print-certs dist/HeliBoard-personal.apk
           (cd dist && sha256sum HeliBoard-personal.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
