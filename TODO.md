@@ -15,8 +15,3 @@
 ## Offline dictation
 
 - [ ] Verify live microphone levels, draft text, spinner animation, and final insertion after a pause or second tap with WhisperIME on an arm64 Android device.
-
-## Rounded glass style
-
-- [x] Refine letter-key contours, capsule-shaped modifier/space/action keys, preview and popup corners, and theme-aware glass reflections without changing hitboxes.
-- [ ] Verify the glass appearance on a physical device in light, dark and AMOLED palettes, at different keyboard heights, including pressed and popup states.

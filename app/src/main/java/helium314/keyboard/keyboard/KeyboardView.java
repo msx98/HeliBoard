@@ -13,13 +13,10 @@ import android.content.res.TypedArray;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.LinearGradient;
-import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Paint.Align;
 import android.graphics.PorterDuff;
 import android.graphics.Rect;
-import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.NinePatchDrawable;
@@ -101,15 +98,6 @@ public class KeyboardView extends View {
     @NonNull
     private final Paint mPaint = new Paint();
     private final Paint.FontMetrics mFontMetrics = new Paint.FontMetrics();
-    // Separate the reflection from the theme tint so dark surfaces retain their highlights.
-    private final Paint mGlassPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Matrix mGlassMatrix = new Matrix();
-    private final Shader mGlassRim = new LinearGradient(0f, 0f, 0f, 1f,
-            new int[] { 0x42FFFFFF, 0x10FFFFFF, 0x30000000 },
-            new float[] { 0f, 0.55f, 1f }, Shader.TileMode.CLAMP);
-    private final Shader mGlassSheen = new LinearGradient(0f, 0f, 0f, 1f,
-            new int[] { 0x1CFFFFFF, 0x00FFFFFF, 0x09000000 },
-            new float[] { 0f, 0.55f, 1f }, Shader.TileMode.CLAMP);
 
     public KeyboardView(final Context context, final AttributeSet attrs) {
         this(context, attrs, R.attr.keyboardViewStyle);
@@ -383,51 +371,7 @@ public class KeyboardView extends View {
         background.setBounds(0, 0, bgWidth, bgHeight);
         canvas.translate(bgX, bgY);
         background.draw(canvas);
-        if (this instanceof MainKeyboardView && mColors.getHasKeyBorders()
-                && STYLE_ROUNDED.equals(mColors.getThemeStyle())) {
-            drawGlassReflection(canvas, background, bgWidth, bgHeight);
-        }
         canvas.translate(-bgX, -bgY);
-    }
-
-    private void drawGlassReflection(@NonNull final Canvas canvas,
-            @NonNull final Drawable background, final int width, final int height) {
-        boolean empty = false;
-        boolean pressed = false;
-        for (final int state : background.getState()) {
-            empty |= state == android.R.attr.state_empty;
-            pressed |= state == android.R.attr.state_pressed;
-        }
-        // Preserve deliberately invisible keys.
-        if ((empty && !pressed) || width <= 0 || height <= 0) return;
-        final boolean pill = background == mFunctionalKeyBackground
-                || background == mActionKeyBackground || background == mSpacebarBackground;
-        final float density = getResources().getDisplayMetrics().density;
-        final float cap = Math.min(width, height) * 0.5f;
-        final float radius = pill ? cap : Math.min(17f * density, cap);
-        final ColorType colorType = background == mActionKeyBackground ? ColorType.ACTION_KEY_BACKGROUND
-                : background == mFunctionalKeyBackground ? ColorType.FUNCTIONAL_KEY_BACKGROUND
-                : background == mSpacebarBackground ? ColorType.SPACE_BAR_BACKGROUND
-                : ColorType.KEY_BACKGROUND;
-        final int opacity = Color.alpha(mColors.get(colorType));
-        if (opacity == 0) return;
-
-        mGlassMatrix.setScale(1f, height);
-        mGlassSheen.setLocalMatrix(mGlassMatrix);
-        mGlassRim.setLocalMatrix(mGlassMatrix);
-        mGlassPaint.setAlpha(pressed ? opacity / 2 : opacity);
-        mGlassPaint.setStyle(Paint.Style.FILL);
-        mGlassPaint.setShader(mGlassSheen);
-        canvas.drawRoundRect(0f, 0f, width, height, radius, radius, mGlassPaint);
-
-        final float halfStroke = Math.min(0.4f * density, cap);
-        mGlassPaint.setStyle(Paint.Style.STROKE);
-        mGlassPaint.setStrokeWidth(2f * halfStroke);
-        mGlassPaint.setShader(mGlassRim);
-        final float innerRadius = Math.max(0f, radius - halfStroke);
-        canvas.drawRoundRect(halfStroke, halfStroke, width - halfStroke, height - halfStroke,
-                innerRadius, innerRadius, mGlassPaint);
-        mGlassPaint.setShader(null);
     }
 
     // Draw key top visuals.
