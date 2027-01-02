@@ -15,3 +15,8 @@
 ## Offline dictation
 
 - [ ] Verify live microphone levels, draft text, spinner animation, and final insertion after a pause or second tap with WhisperIME on an arm64 Android device.
+
+## Obsidian keyboard style
+
+- [x] Add opt-in Obsidian style with a pure-black surface, flat softened key rectangles, an inset-free rounded portrait enclosure and rounded emoji search field. Keep Material, Holo and Rounded unchanged.
+- [ ] Visually verify the new style on a device, including letter and symbol layouts, popups, emoji search and both key-border settings.

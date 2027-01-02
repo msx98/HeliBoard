@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:android="http://schemas.android.com/apk/res/android">
+    <style name="KeyboardTheme.Obsidian_Base" parent="KeyboardTheme.Rounded_Base">
+        <item name="keyboardStyle">@style/Keyboard.Obsidian_Base</item>
+        <item name="keyboardViewStyle">@style/KeyboardView.Obsidian_Base</item>
+        <item name="mainKeyboardViewStyle">@style/MainKeyboardView.Obsidian_Base</item>
+        <item name="emojiPalettesViewStyle">@style/EmojiPalettesView.Obsidian_Base</item>
+        <item name="clipboardHistoryViewStyle">@style/ClipboardHistoryView.Obsidian_Base</item>
+        <item name="popupKeysKeyboardViewStyle">@style/PopupKeysKeyboardView.Obsidian</item>
+    </style>
+    <style name="Keyboard.Obsidian_Base" parent="Keyboard.Rounded_Base">
+        <item name="themeId">ObsidianBase</item>
+    </style>
+    <style name="KeyboardView.Obsidian_Base" parent="KeyboardView.Rounded_Base">
+        <item name="keyBackground">@drawable/obsidian_key_borderless</item>
+        <item name="functionalKeyBackground">@drawable/obsidian_key_borderless</item>
+    </style>
+    <style name="MainKeyboardView.Obsidian_Base" parent="MainKeyboardView.Rounded_Base">
+        <item name="keyBackground">@drawable/obsidian_key_borderless</item>
+        <item name="functionalKeyBackground">@drawable/obsidian_key_borderless</item>
+    </style>
+    <style name="EmojiPalettesView.Obsidian_Base" parent="EmojiPalettesView.Rounded_Base">
+        <item name="keyBackground">@drawable/obsidian_key_borderless</item>
+        <item name="functionalKeyBackground">@drawable/obsidian_key_borderless</item>
+    </style>
+    <style name="ClipboardHistoryView.Obsidian_Base" parent="ClipboardHistoryView.Rounded_Base">
+        <item name="keyBackground">@drawable/obsidian_key_borderless</item>
+        <item name="functionalKeyBackground">@drawable/obsidian_key_borderless</item>
+    </style>
+
+    <style name="KeyboardTheme.Obsidian_Base_Border" parent="KeyboardTheme.Rounded_Base_Border">
+        <item name="keyboardStyle">@style/Keyboard.Obsidian_Base_Border</item>
+        <item name="keyboardViewStyle">@style/KeyboardView.Obsidian_Base_Border</item>
+        <item name="mainKeyboardViewStyle">@style/MainKeyboardView.Obsidian_Base_Border</item>
+        <item name="emojiPalettesViewStyle">@style/EmojiPalettesView.Obsidian_Base_Border</item>
+        <item name="clipboardHistoryViewStyle">@style/ClipboardHistoryView.Obsidian_Base_Border</item>
+        <item name="popupKeysKeyboardViewStyle">@style/PopupKeysKeyboardView.Obsidian</item>
+    </style>
+    <style name="Keyboard.Obsidian_Base_Border" parent="Keyboard.Rounded_Base_Border">
+        <item name="themeId">ObsidianBaseBorder</item>
+    </style>
+    <style name="KeyboardView.Obsidian_Base_Border" parent="KeyboardView.Rounded_Base_Border">
+        <item name="keyBackground">@drawable/obsidian_key_bordered</item>
+        <item name="functionalKeyBackground">@drawable/obsidian_key_bordered</item>
+        <item name="spacebarBackground">@drawable/obsidian_key_bordered</item>
+    </style>
+    <style name="MainKeyboardView.Obsidian_Base_Border" parent="MainKeyboardView.Rounded_Base_Border">
+        <item name="keyBackground">@drawable/obsidian_key_bordered</item>
+        <item name="functionalKeyBackground">@drawable/obsidian_key_bordered</item>
+        <item name="spacebarBackground">@drawable/obsidian_key_bordered</item>
+    </style>
+    <style name="EmojiPalettesView.Obsidian_Base_Border" parent="EmojiPalettesView.Rounded_Base_Border">
+        <item name="keyBackground">@drawable/obsidian_key_bordered</item>
+        <item name="functionalKeyBackground">@drawable/obsidian_key_bordered</item>
+        <item name="spacebarBackground">@drawable/obsidian_key_bordered</item>
+    </style>
+    <style name="ClipboardHistoryView.Obsidian_Base_Border" parent="ClipboardHistoryView.Rounded_Base_Border">
+        <item name="keyBackground">@drawable/obsidian_key_bordered</item>
+        <item name="functionalKeyBackground">@drawable/obsidian_key_bordered</item>
+        <item name="spacebarBackground">@drawable/obsidian_key_bordered</item>
+    </style>
+
+    <style name="PopupKeysKeyboardView.Obsidian" parent="PopupKeysKeyboardView.Rounded_Base">
+        <item name="keyBackground">@drawable/obsidian_key_popup</item>
+    </style>
+</resources>

@@ -8,16 +8,20 @@ package helium314.keyboard.latin;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.Configuration;
+import android.graphics.Outline;
 import android.graphics.Rect;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 
 import androidx.core.view.ViewKt;
 
 import helium314.keyboard.accessibility.AccessibilityUtils;
 import helium314.keyboard.keyboard.MainKeyboardView;
+import helium314.keyboard.keyboard.KeyboardTheme;
 import helium314.keyboard.latin.common.ColorType;
 import helium314.keyboard.latin.settings.Settings;
 import helium314.keyboard.latin.suggestions.MoreSuggestionsView;
@@ -107,7 +111,25 @@ public final class InputView extends FrameLayout {
     }
 
     private Unit onNextLayout(View v) {
-        Settings.getValues().mColors.setBackground(findViewById(R.id.main_keyboard_frame), ColorType.MAIN_BACKGROUND);
+        final View frame = findViewById(R.id.main_keyboard_frame);
+        Settings.getValues().mColors.setBackground(frame, ColorType.MAIN_BACKGROUND);
+        // A single soft panel around the strip, keys and footer. The clipping is visual only:
+        // layout sizes, insets, touch forwarding and key hitboxes are unchanged.
+        if (KeyboardTheme.STYLE_OBSIDIAN.equals(Settings.getValues().mColors.getThemeStyle())
+                && !Settings.getValues().mIsFloatingKeyboard
+                && getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT) {
+            final float radius = 22f * getResources().getDisplayMetrics().density;
+            frame.setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(final View view, final Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+                }
+            });
+            frame.setClipToOutline(true);
+        } else {
+            frame.setClipToOutline(false);
+            frame.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        }
 
         // Work around inset application being unreliable
         requestApplyInsets();

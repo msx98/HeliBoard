@@ -20,6 +20,7 @@ import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import helium314.keyboard.keyboard.Keyboard
+import helium314.keyboard.keyboard.KeyboardTheme
 import helium314.keyboard.keyboard.internal.keyboard_parser.getEmojiDefaultVersions
 import helium314.keyboard.keyboard.internal.keyboard_parser.loadEmojiDefaultVersionsAndPopupSpecs
 import helium314.keyboard.latin.R
@@ -68,7 +69,7 @@ internal class InlineEmojiSearchView(context: Context) : LinearLayout(context) {
         pill.gravity = Gravity.CENTER_VERTICAL
         pill.setPadding(dp(12), 0, dp(8), 0)
         pill.background = GradientDrawable().apply {
-            cornerRadius = dp(12).toFloat()
+            cornerRadius = dp(if (this@InlineEmojiSearchView.colors.themeStyle == KeyboardTheme.STYLE_OBSIDIAN) 24 else 12).toFloat()
             setColor(this@InlineEmojiSearchView.colors.get(ColorType.EMOJI_SEARCH_BACKGROUND))
         }
         label.setTextColor(colors.get(ColorType.EMOJI_SEARCH_TEXT))
